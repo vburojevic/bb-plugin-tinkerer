@@ -414,7 +414,7 @@ export default async function plugin(bb: BbPluginApi) {
       ...(tool.instructions ? { instructions: tool.instructions } : {}),
       ...(tool.presentation ? { presentation: tool.presentation } : {}),
       parameters: tool.parameters,
-      execute: (input, context) => tool.execute(input as never, context),
+      execute: (input, context) => tool.execute(input, context),
     });
   }
 

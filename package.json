@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-tinkerer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tinkerer Club inside bb: timeline, inbox, lock-in sessions, your level and sparks, a post composer, agent tools, and a bb tinkerer CLI.",
   "license": "MIT",
   "author": "Vedran Burojević (https://github.com/vburojevic)",
