@@ -154,7 +154,7 @@ stat tiles, and pickers that become bottom sheets.
 
 ## Agents
 
-Seven tools, each described to the model as acting inside a real community:
+Seven tools. The model is told, once for all of them, that it acts inside a real community, and the posting tool's description says so too:
 
 | Tool | Does |
 | --- | --- |
