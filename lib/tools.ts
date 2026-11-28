@@ -1,7 +1,12 @@
-// Agent tools. Tinkerer Club is a real community of people, so every tool
-// description says so, reads are cheap and writes are deliberate: posting
-// needs a preview-then-confirm handshake (and, by default, a human click),
+// Agent tools. Tinkerer Club is a real community of people, so the agent is told
+// so (the shared instructions below), reads are cheap and writes are deliberate:
+// posting needs a preview-then-confirm handshake (and, by default, a human click),
 // and the generic escape hatch refuses writes unless the user opted in.
+//
+// Descriptions are one sentence and the guidance lives in `instructions`:
+// Antigravity loads every bb tool up front and, once a session's tools pass about
+// 20,000 bytes, leaves out the largest ones, which then cannot be called. Tool
+// instructions travel as plain text outside that budget. Every limit stays in zod.
 import { z } from "zod";
 import { TinkererError, type TinkererClient } from "./client";
 import type { Author, ComposeInput, LockInState, LockInTodo, Notification, Post, UserStats } from "./contract";
@@ -36,6 +41,9 @@ export interface ToolRegistration {
 
 const COMMUNITY = "Tinkerer Club is a real community of people building things; the user is a member and everything you do here is visible under their name.";
 
+/** Said once for every tinkerer_* tool (they are always registered together), on tinkerer_me. */
+export const SHARED_INSTRUCTIONS = `${COMMUNITY} tinkerer_me, tinkerer_timeline, tinkerer_search and tinkerer_notifications only read (notifications marks read only with markRead); tinkerer_post and tinkerer_call writes are deliberate.`;
+
 function fail(cause: unknown): never {
   if (cause instanceof TinkererError) {
     if (cause.code === "no_key") throw new Error("No Tinkerer Club API key is configured. Ask the user to add one in the Tinkerer plugin settings.");
@@ -63,7 +71,8 @@ export function buildTools(deps: ToolDeps): ToolRegistration[] {
 
   tools.push({
     name: "tinkerer_me",
-    description: `Who the user is on Tinkerer Club: profile, level, sparks, progress to the next level and all-time rank. ${COMMUNITY} Read-only.`,
+    description: "Who the user is on Tinkerer Club: profile, level, sparks, progress to the next level and all-time rank. Read-only.",
+    instructions: SHARED_INSTRUCTIONS,
     presentation: { label: { pending: "Reading your Tinkerer profile", completed: "Read your Tinkerer profile" } },
     parameters: z.object({}),
     async execute() {
@@ -87,12 +96,13 @@ export function buildTools(deps: ToolDeps): ToolRegistration[] {
 
   tools.push({
     name: "tinkerer_timeline",
-    description: `Recent posts from the Tinkerer Club timeline, or from one topic when \`topic\` is given (a topic slug such as ai-llms). ${COMMUNITY} Read-only; returns post ids you can cite with the ::tinkerer{post="<id>"} directive.`,
+    description: "Recent posts from the Tinkerer Club timeline, or from one topic's feed. Read-only.",
+    instructions: 'tinkerer_timeline: limit is how many posts (1–30, default 10); cursor is nextCursor from a previous call, for the next page; topic is a topic slug such as ai-llms, to read that topic\'s feed instead of the main timeline. It returns post ids you can cite with the ::tinkerer{post="<id>"} directive.',
     presentation: { label: { pending: "Reading the Tinkerer timeline", completed: "Read the Tinkerer timeline" } },
     parameters: z.object({
-      limit: z.number().int().min(1).max(30).default(10).describe("How many posts (1–30)."),
-      cursor: z.string().optional().describe("nextCursor from a previous call, for the next page."),
-      topic: z.string().optional().describe("Topic slug to read a topic feed instead of the main timeline."),
+      limit: z.number().int().min(1).max(30).default(10),
+      cursor: z.string().optional(),
+      topic: z.string().optional(),
     }),
     async execute(input: { limit: number; cursor?: string; topic?: string }) {
       try {
@@ -119,7 +129,7 @@ export function buildTools(deps: ToolDeps): ToolRegistration[] {
 
   tools.push({
     name: "tinkerer_search",
-    description: `Search Tinkerer Club members, posts, articles and chats. ${COMMUNITY} Read-only.`,
+    description: "Search Tinkerer Club members, posts, articles and chats. Read-only.",
     presentation: { label: { pending: "Searching Tinkerer Club", completed: "Searched Tinkerer Club" } },
     parameters: z.object({ query: z.string().trim().min(1).max(200) }),
     async execute(input: { query: string }) {
@@ -140,12 +150,13 @@ export function buildTools(deps: ToolDeps): ToolRegistration[] {
 
   tools.push({
     name: "tinkerer_notifications",
-    description: `The user's Tinkerer Club notifications, newest first. ${COMMUNITY} Read-only unless \`markRead\` is true, which marks the returned notifications read.`,
+    description: "The user's Tinkerer Club notifications, newest first; read-only unless markRead is true.",
+    instructions: "tinkerer_notifications: limit is 1–50 (default 20); unreadOnly keeps unread ones; markRead marks the returned notifications read.",
     presentation: { label: { pending: "Reading Tinkerer notifications", completed: "Read Tinkerer notifications" } },
     parameters: z.object({
       limit: z.number().int().min(1).max(50).default(20),
       unreadOnly: z.boolean().default(false),
-      markRead: z.boolean().default(false).describe("Mark the returned notifications as read."),
+      markRead: z.boolean().default(false),
     }),
     async execute(input: { limit: number; unreadOnly: boolean; markRead: boolean }) {
       try {
@@ -163,16 +174,19 @@ export function buildTools(deps: ToolDeps): ToolRegistration[] {
 
   tools.push({
     name: "tinkerer_post",
-    description: `Publish a short post to Tinkerer Club under the user's name. ${COMMUNITY} Never post without being asked, never post twice, never post filler. The first call returns a preview; call again with the same fields and confirm=true to publish. When the user's "confirm before agent posts" setting is on, the confirming call also opens an approval card in the thread and only the user's click publishes.`,
-    instructions: "tinkerer_post is a two-step tool: call once for a preview, then again with confirm=true. Wait for the preview before confirming. Keep posts short, specific and in the user's voice; a link to the thing built beats a summary of it.",
+    description: "Publish a short post to Tinkerer Club, a real community, under the user's name: a preview first, then the same call with confirm=true.",
+    instructions:
+      "tinkerer_post is a two-step tool: call once for a preview, then again with confirm=true. Wait for the preview before confirming. Keep posts short, specific and in the user's voice; a link to the thing built beats a summary of it. " +
+      'Never post without being asked, never post twice, never post filler. When the user\'s "confirm before agent posts" setting is on, the confirming call also opens an approval card in the thread and only the user\'s click publishes. ' +
+      'content is the post body, plain text, up to 4,000 characters; URLs become link previews. topicSlugs are up to 10 topic slugs from tinkerer_call topic/list, e.g. ["ai-llms"]. projectId is one of the user\'s project ids (project/myProjects) to attach. timeline shows it on the main timeline (default: the plugin setting). queue queues it instead of publishing now. confirm is true on the second call, to publish.',
     presentation: { label: { pending: "Preparing a Tinkerer post", completed: "Handled a Tinkerer post" } },
     parameters: z.object({
-      content: z.string().trim().min(1).max(4000).describe("The post body. Plain text; URLs become link previews."),
-      topicSlugs: z.array(z.string()).max(10).default([]).describe("Topic slugs from tinkerer_call topic/list, e.g. [\"ai-llms\"]."),
-      projectId: z.string().optional().describe("One of the user's project ids (project/myProjects) to attach."),
-      timeline: z.boolean().optional().describe("Show on the main timeline (default: the plugin setting)."),
-      queue: z.boolean().default(false).describe("Queue instead of publishing now."),
-      confirm: z.boolean().default(false).describe("Set true on the second call to publish."),
+      content: z.string().trim().min(1).max(4000),
+      topicSlugs: z.array(z.string()).max(10).default([]),
+      projectId: z.string().optional(),
+      timeline: z.boolean().optional(),
+      queue: z.boolean().default(false),
+      confirm: z.boolean().default(false),
     }),
     async execute(input: { content: string; topicSlugs: string[]; projectId?: string; timeline?: boolean; queue: boolean; confirm: boolean }, context) {
       const settings = deps.settings();
@@ -202,12 +216,13 @@ export function buildTools(deps: ToolDeps): ToolRegistration[] {
 
   tools.push({
     name: "tinkerer_lockin",
-    description: `The user's Tinkerer Club lock-in session: a personal focus timer with todos. Start one named after the task, add and complete todos as you finish work, finish when done. ${COMMUNITY} Lock-in is personal state and needs no confirmation.`,
+    description: "The user's Tinkerer Club lock-in session: a personal focus timer with todos.",
+    instructions: "tinkerer_lockin: start one named after the task, add and complete todos as you finish work, finish when done. Lock-in is personal state and needs no confirmation. title is the session title for start, or the todo title for addTodo (up to 200 characters); todoId is the todo for completeTodo or reopenTodo.",
     presentation: { label: { pending: "Updating the lock-in session", completed: "Updated the lock-in session" } },
     parameters: z.object({
       action: z.enum(["status", "start", "finish", "todos", "addTodo", "completeTodo", "reopenTodo"]),
-      title: z.string().trim().max(200).optional().describe("Session title for start, or todo title for addTodo."),
-      todoId: z.string().optional().describe("Todo id for completeTodo / reopenTodo."),
+      title: z.string().trim().max(200).optional(),
+      todoId: z.string().optional(),
     }),
     async execute(input: { action: string; title?: string; todoId?: string }, context) {
       try {
@@ -262,11 +277,12 @@ export function buildTools(deps: ToolDeps): ToolRegistration[] {
 
   tools.push({
     name: "tinkerer_call",
-    description: `Call any Tinkerer Club platform procedure by name (\`namespace/procedure\`, e.g. topic/list, project/myProjects, post/listComments) with a JSON input object. ${COMMUNITY} Read-only procedures are always allowed; write procedures (create, send, like, markRead, …) only when the user enabled "allow agent writes via tinkerer_call". Admin procedures are never available. Pass procedure="list" to list every procedure name.`,
+    description: 'Call any Tinkerer Club platform procedure (namespace/procedure) with a JSON input object; procedure="list" lists every name.',
+    instructions: 'tinkerer_call takes a procedure such as topic/list, project/myProjects or post/listComments, and input, the JSON input object ({} when the procedure takes none). Read-only procedures are always allowed; write procedures (create, send, like, markRead, …) only when the user enabled "allow agent writes via tinkerer_call". Admin procedures are never available.',
     presentation: { label: { pending: "Calling the Tinkerer platform", completed: "Called the Tinkerer platform" } },
     parameters: z.object({
-      procedure: z.string().describe("namespace/procedure, or \"list\" to see all names."),
-      input: z.record(z.string(), z.unknown()).default({}).describe("JSON input object; {} when the procedure takes none."),
+      procedure: z.string(),
+      input: z.record(z.string(), z.unknown()).default({}),
     }),
     async execute(input: { procedure: string; input: Record<string, unknown> }) {
       if (input.procedure === "list") {
